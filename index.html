@@ -1,0 +1,1015 @@
+import { useState, useRef, useCallback } from "react";
+
+const ACCENT = "#F5A623";
+const DARK = "#0D1117";
+const SURFACE = "#161B22";
+const BORDER = "#30363D";
+const TEXT = "#E6EDF3";
+const MUTED = "#8B949E";
+const GREEN = "#3FB950";
+const BLUE = "#58A6FF";
+const PURPLE = "#BC8CFF";
+const TEAL = "#39D0D8";
+
+// Per-discipline colours
+const DISC_COLORS = {
+  arch: BLUE,
+  civil: TEAL,
+  structural: PURPLE,
+  programme: GREEN,
+};
+
+function HardHatIcon() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+      <path d="M2 17h20v2H2v-2zm2-7h16c0-4.418-3.582-8-8-8S4 5.582 4 10z" fill={ACCENT}/>
+      <path d="M2 13h20v2H2v-2z" fill={ACCENT} opacity="0.6"/>
+    </svg>
+  );
+}
+
+function UploadIcon({ color }) {
+  return (
+    <svg width="38" height="38" viewBox="0 0 24 24" fill="none">
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z" stroke={color || MUTED} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.6"/>
+      <path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3" stroke={color || MUTED} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function FileIcon({ color }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z" fill={color} opacity="0.18" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M14 2v6h6" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function Spinner() {
+  return (
+    <div style={{
+      width: 20, height: 20, border: `2px solid ${BORDER}`,
+      borderTopColor: ACCENT, borderRadius: "50%",
+      animation: "spin 0.8s linear infinite", display: "inline-block", verticalAlign: "middle"
+    }}/>
+  );
+}
+
+function DropZone({ label, accept, hint, files, onFiles, color }) {
+  const ref = useRef();
+  const [drag, setDrag] = useState(false);
+
+  const handleDrop = useCallback((e) => {
+    e.preventDefault();
+    setDrag(false);
+    const dropped = Array.from(e.dataTransfer.files);
+    if (dropped.length) onFiles(prev => [...prev, ...dropped]);
+  }, [onFiles]);
+
+  const handleChange = useCallback((e) => {
+    const selected = Array.from(e.target.files);
+    if (selected.length) onFiles(prev => [...prev, ...selected]);
+    e.target.value = "";
+  }, [onFiles]);
+
+  const accentColor = color || MUTED;
+
+  return (
+    <div>
+      <div
+        onClick={() => ref.current.click()}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={handleDrop}
+        style={{
+          border: `2px dashed ${drag ? accentColor : BORDER}`,
+          borderRadius: 10,
+          padding: "24px 20px",
+          textAlign: "center",
+          cursor: "pointer",
+          background: drag ? `${accentColor}0d` : "rgba(255,255,255,0.02)",
+          transition: "all 0.2s",
+          marginBottom: files.length > 0 ? 14 : 0,
+        }}
+      >
+        <input ref={ref} type="file" multiple accept={accept} style={{ display: "none" }} onChange={handleChange}/>
+        <UploadIcon color={accentColor}/>
+        <p style={{ color: TEXT, margin: "8px 0 3px", fontWeight: 600, fontSize: 14 }}>{label}</p>
+        <p style={{ color: MUTED, fontSize: 12, margin: 0 }}>Drag & drop or click to browse</p>
+        {hint && <p style={{ color: MUTED, fontSize: 11, margin: "4px 0 0", opacity: 0.65 }}>{hint}</p>}
+      </div>
+
+      {files.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+          {files.map((f, i) => (
+            <div key={i} style={{
+              display: "flex", alignItems: "center", gap: 10,
+              background: SURFACE, border: `1px solid ${BORDER}`,
+              borderRadius: 8, padding: "7px 12px",
+              justifyContent: "space-between"
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                <FileIcon color={accentColor}/>
+                <span style={{ color: TEXT, fontSize: 13, fontWeight: 500 }}>{f.name}</span>
+                <span style={{ color: MUTED, fontSize: 11 }}>({(f.size / 1024).toFixed(1)} KB)</span>
+              </div>
+              <button
+                onClick={(e) => { e.stopPropagation(); onFiles(prev => prev.filter((_, fi) => fi !== i)); }}
+                style={{ background: "none", border: "none", cursor: "pointer", color: MUTED, fontSize: 18, lineHeight: 1, padding: "0 2px" }}
+              >×</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MethodologyOutput({ content, loading, error, retryCount = 0, retryIn = 0 }) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = () => {
+    navigator.clipboard.writeText(content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (loading) return (
+    <div style={{ textAlign: "center", padding: "60px 20px" }}>
+      <Spinner/>
+      {retryCount > 0 ? (
+        <>
+          <p style={{ color: ACCENT, marginTop: 18, fontWeight: 600 }}>
+            API busy — retrying ({retryCount}/4)…
+          </p>
+          {retryIn > 0 && (
+            <p style={{ color: MUTED, fontSize: 13, margin: "4px 0 0" }}>Waiting {retryIn}s before next attempt</p>
+          )}
+          <p style={{ color: MUTED, fontSize: 12, opacity: 0.65, marginTop: 8 }}>Please keep this tab open</p>
+        </>
+      ) : (
+        <>
+          <p style={{ color: MUTED, marginTop: 18 }}>Analysing drawings and programme…</p>
+          <p style={{ color: MUTED, fontSize: 13, opacity: 0.65 }}>Cross-referencing architectural, civil, and structural inputs</p>
+        </>
+      )}
+    </div>
+  );
+
+  if (error) return (
+    <div style={{ background: "rgba(255,80,80,0.08)", border: "1px solid rgba(255,80,80,0.3)", borderRadius: 8, padding: 20 }}>
+      <p style={{ color: "#FF6B6B", margin: 0, fontWeight: 600 }}>Error generating methodology</p>
+      <p style={{ color: MUTED, fontSize: 13, margin: "8px 0 0" }}>{error}</p>
+      <p style={{ color: MUTED, fontSize: 12, margin: "10px 0 0", opacity: 0.7 }}>
+        Tip: If this is a concurrency error, close any other Claude tabs and try again in a moment.
+      </p>
+    </div>
+  );
+
+  if (!content) return (
+    <div style={{ textAlign: "center", padding: "60px 20px", color: MUTED }}>
+      <p style={{ fontSize: 15 }}>Your construction methodology will appear here once generated.</p>
+    </div>
+  );
+
+  const sections = content.split(/\n(?=#{1,3} )/).filter(Boolean);
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
+        <button onClick={copy} style={{
+          background: copied ? "rgba(63,185,80,0.15)" : "rgba(255,255,255,0.06)",
+          border: `1px solid ${copied ? GREEN : BORDER}`,
+          color: copied ? GREEN : TEXT,
+          borderRadius: 6, padding: "6px 16px", cursor: "pointer",
+          fontSize: 13, fontWeight: 500, transition: "all 0.2s", fontFamily: "inherit"
+        }}>
+          {copied ? "✓ Copied" : "Copy"}
+        </button>
+      </div>
+
+      <div style={{
+        background: "rgba(255,255,255,0.02)",
+        border: `1px solid ${BORDER}`,
+        borderRadius: 10,
+        padding: 24,
+        maxHeight: 580,
+        overflowY: "auto",
+        lineHeight: 1.78,
+      }}>
+        {sections.map((section, i) => {
+          const lines = section.split("\n");
+          const heading = lines[0];
+          const body = lines.slice(1).join("\n");
+          const level = (heading.match(/^#+/) || [""])[0].length;
+          const headingText = heading.replace(/^#+\s*/, "");
+
+          return (
+            <div key={i} style={{ marginBottom: 22 }}>
+              {level === 1 && <h1 style={{ color: ACCENT, fontSize: 20, fontWeight: 700, margin: "0 0 12px", fontFamily: "'Georgia', serif" }}>{headingText}</h1>}
+              {level === 2 && (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "20px 0 10px" }}>
+                  <div style={{ width: 4, height: 20, background: ACCENT, borderRadius: 2, flexShrink: 0 }}/>
+                  <h2 style={{ color: TEXT, fontSize: 15, fontWeight: 700, margin: 0 }}>{headingText}</h2>
+                </div>
+              )}
+              {level === 3 && <h3 style={{ color: BLUE, fontSize: 13, fontWeight: 600, margin: "14px 0 6px" }}>{headingText}</h3>}
+              {body.trim().split("\n").map((line, li) => {
+                if (!line.trim()) return <div key={li} style={{ height: 6 }}/>;
+                if (line.trim().startsWith("- ") || line.trim().startsWith("* ")) {
+                  return (
+                    <div key={li} style={{ display: "flex", gap: 10, marginBottom: 5 }}>
+                      <span style={{ color: ACCENT, marginTop: 3, flexShrink: 0, fontSize: 10 }}>▸</span>
+                      <span style={{ color: TEXT, fontSize: 13.5 }}>{line.replace(/^[-*]\s*/, "")}</span>
+                    </div>
+                  );
+                }
+                if (/^\d+\./.test(line.trim())) {
+                  return (
+                    <div key={li} style={{ display: "flex", gap: 10, marginBottom: 5 }}>
+                      <span style={{ color: ACCENT, fontWeight: 700, minWidth: 22, fontSize: 13 }}>{line.match(/^\d+/)[0]}.</span>
+                      <span style={{ color: TEXT, fontSize: 13.5 }}>{line.replace(/^\d+\.\s*/, "")}</span>
+                    </div>
+                  );
+                }
+                return <p key={li} style={{ color: TEXT, fontSize: 13.5, margin: "0 0 7px" }}>{line}</p>;
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// Step indicator — compact pill style that fits 5 steps
+function StepBar({ steps, current, onJump }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", marginBottom: 32, overflowX: "auto", paddingBottom: 4 }}>
+      {steps.map((s, i) => {
+        const done = i < current;
+        const active = i === current;
+        const color = s.color;
+        return (
+          <div key={i} style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
+            <div
+              onClick={() => { if (done) onJump(i); }}
+              style={{ display: "flex", alignItems: "center", gap: 8, cursor: done ? "pointer" : "default" }}
+            >
+              <div style={{
+                width: 30, height: 30, borderRadius: "50%",
+                background: active ? color : done ? `${color}33` : SURFACE,
+                border: `2px solid ${active || done ? color : BORDER}`,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 12, fontWeight: 700,
+                color: active ? DARK : done ? color : MUTED,
+                transition: "all 0.25s", flexShrink: 0,
+              }}>
+                {done ? "✓" : i + 1}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <span style={{ fontSize: 11, color: MUTED, fontWeight: 500, lineHeight: 1 }}>{s.tag}</span>
+                <span style={{ fontSize: 13, color: active ? TEXT : done ? color : MUTED, fontWeight: active ? 700 : 500, lineHeight: 1.4 }}>{s.label}</span>
+              </div>
+            </div>
+            {i < steps.length - 1 && (
+              <div style={{
+                width: 32, height: 2, margin: "0 10px",
+                background: done ? steps[i].color : BORDER,
+                transition: "background 0.3s", flexShrink: 0
+              }}/>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SummaryCard({ label, tag, count, files, color }) {
+  return (
+    <div style={{ background: "rgba(255,255,255,0.02)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 14 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: count > 0 ? 10 : 0 }}>
+        <div>
+          <span style={{ fontSize: 10, color: MUTED, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", display: "block" }}>{tag}</span>
+          <span style={{ color: TEXT, fontSize: 13, fontWeight: 600 }}>{label}</span>
+        </div>
+        <span style={{
+          color, fontWeight: 700, fontSize: 13,
+          background: `${color}18`, border: `1px solid ${color}44`,
+          borderRadius: 20, padding: "2px 10px"
+        }}>{count} file{count !== 1 ? "s" : ""}</span>
+      </div>
+      {files.map((f, i) => (
+        <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 5 }}>
+          <FileIcon color={color}/>
+          <span style={{ color: MUTED, fontSize: 12 }}>{f.name}</span>
+        </div>
+      ))}
+      {count === 0 && <p style={{ color: MUTED, fontSize: 12, margin: 0, fontStyle: "italic" }}>No files uploaded (optional)</p>}
+    </div>
+  );
+}
+
+function InfoRow({ label, value }) {
+  return (
+    <div style={{ display: "flex", gap: 12, padding: "9px 14px", background: "rgba(255,255,255,0.02)", border: `1px solid ${BORDER}`, borderRadius: 7 }}>
+      <span style={{ color: MUTED, fontSize: 12, minWidth: 100, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", paddingTop: 1 }}>{label}</span>
+      <span style={{ color: TEXT, fontSize: 13 }}>{value}</span>
+    </div>
+  );
+}
+
+const labelStyle = {
+  display: "block", color: MUTED, fontSize: 11, fontWeight: 600,
+  marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.06em"
+};
+
+const inputStyle = {
+  width: "100%", background: DARK, border: `1px solid ${BORDER}`,
+  borderRadius: 7, padding: "10px 12px", color: TEXT,
+  fontSize: 14, fontFamily: "inherit", outline: "none",
+};
+
+// ─── DOCX Export ─────────────────────────────────────────────────────────────
+
+async function exportDocx(markdown, projectName) {
+  // Dynamically load docx from CDN
+  if (!window.docx) {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdnjs.cloudflare.com/ajax/libs/docx/8.5.0/build/index.min.js";
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  }
+
+  const {
+    Document, Packer, Paragraph, TextRun, HeadingLevel,
+    AlignmentType, LevelFormat, BorderStyle,
+  } = window.docx;
+
+  const ACCENT_HEX = "E8940F";
+  const DARK_HEX = "0D1117";
+
+  const lines = markdown.split("\n");
+  const children = [];
+
+  // Numbering config for bullets and numbered lists
+  const numberingConfig = [
+    {
+      reference: "bullets",
+      levels: [{
+        level: 0, format: LevelFormat.BULLET, text: "•",
+        alignment: AlignmentType.LEFT,
+        style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+      }],
+    },
+    {
+      reference: "numbers",
+      levels: [{
+        level: 0, format: LevelFormat.DECIMAL, text: "%1.",
+        alignment: AlignmentType.LEFT,
+        style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+      }],
+    },
+  ];
+
+  let numberingRef = null; // track current numbered list ref for restarts
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      children.push(new Paragraph({ children: [new TextRun("")], spacing: { after: 80 } }));
+      numberingRef = null;
+      continue;
+    }
+
+    // H1
+    if (trimmed.startsWith("# ") && !trimmed.startsWith("## ")) {
+      const text = trimmed.replace(/^# /, "");
+      children.push(new Paragraph({
+        heading: HeadingLevel.HEADING_1,
+        children: [new TextRun({ text, bold: true, font: "Arial", size: 36, color: DARK_HEX })],
+        spacing: { before: 240, after: 200 },
+        border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: ACCENT_HEX, space: 4 } },
+      }));
+      numberingRef = null;
+      continue;
+    }
+
+    // H2
+    if (trimmed.startsWith("## ") && !trimmed.startsWith("### ")) {
+      const text = trimmed.replace(/^## /, "");
+      children.push(new Paragraph({
+        heading: HeadingLevel.HEADING_2,
+        children: [new TextRun({ text, bold: true, font: "Arial", size: 28, color: "1F3864" })],
+        spacing: { before: 320, after: 120 },
+      }));
+      numberingRef = null;
+      continue;
+    }
+
+    // H3
+    if (trimmed.startsWith("### ")) {
+      const text = trimmed.replace(/^### /, "");
+      children.push(new Paragraph({
+        heading: HeadingLevel.HEADING_3,
+        children: [new TextRun({ text, bold: true, font: "Arial", size: 24, color: "2E75B6" })],
+        spacing: { before: 200, after: 80 },
+      }));
+      numberingRef = null;
+      continue;
+    }
+
+    // Numbered list
+    if (/^\d+\.\s/.test(trimmed)) {
+      const text = trimmed.replace(/^\d+\.\s*/, "");
+      // Use a unique ref per numbered list block so they restart
+      if (!numberingRef || numberingRef === "bullets") {
+        numberingRef = "numbers-" + i;
+        numberingConfig.push({
+          reference: numberingRef,
+          levels: [{
+            level: 0, format: LevelFormat.DECIMAL, text: "%1.",
+            alignment: AlignmentType.LEFT,
+            style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+          }],
+        });
+      }
+      children.push(new Paragraph({
+        numbering: { reference: numberingRef, level: 0 },
+        children: [new TextRun({ text, font: "Arial", size: 22 })],
+        spacing: { after: 80 },
+      }));
+      continue;
+    }
+
+    // Bullet list
+    if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      const text = trimmed.replace(/^[-*]\s*/, "");
+      children.push(new Paragraph({
+        numbering: { reference: "bullets", level: 0 },
+        children: [new TextRun({ text, font: "Arial", size: 22 })],
+        spacing: { after: 80 },
+      }));
+      numberingRef = "bullets";
+      continue;
+    }
+
+    // Normal paragraph
+    children.push(new Paragraph({
+      children: [new TextRun({ text: trimmed, font: "Arial", size: 22 })],
+      spacing: { after: 100 },
+    }));
+    numberingRef = null;
+  }
+
+  const doc = new Document({
+    numbering: { config: numberingConfig },
+    styles: {
+      default: {
+        document: { run: { font: "Arial", size: 22 } },
+      },
+      paragraphStyles: [
+        {
+          id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true,
+          run: { size: 36, bold: true, font: "Arial", color: DARK_HEX },
+          paragraph: { spacing: { before: 240, after: 200 }, outlineLevel: 0 },
+        },
+        {
+          id: "Heading2", name: "Heading 2", basedOn: "Normal", next: "Normal", quickFormat: true,
+          run: { size: 28, bold: true, font: "Arial", color: "1F3864" },
+          paragraph: { spacing: { before: 320, after: 120 }, outlineLevel: 1 },
+        },
+        {
+          id: "Heading3", name: "Heading 3", basedOn: "Normal", next: "Normal", quickFormat: true,
+          run: { size: 24, bold: true, font: "Arial", color: "2E75B6" },
+          paragraph: { spacing: { before: 200, after: 80 }, outlineLevel: 2 },
+        },
+      ],
+    },
+    sections: [{
+      properties: {
+        page: {
+          size: { width: 11906, height: 16838 }, // A4
+          margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
+        },
+      },
+      children,
+    }],
+  });
+
+  const buffer = await Packer.toBlob(doc);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(buffer);
+  a.download = `${(projectName || "methodology").replace(/\s+/g, "-").toLowerCase()}-construction-methodology.docx`;
+  a.click();
+}
+
+// ─── Main App ────────────────────────────────────────────────────────────────
+
+export default function App() {
+  const [step, setStep] = useState(0);
+  const [archFiles, setArchFiles] = useState([]);
+  const [civilFiles, setCivilFiles] = useState([]);
+  const [structFiles, setStructFiles] = useState([]);
+  const [progFiles, setProgFiles] = useState([]);
+  const [projectName, setProjectName] = useState("");
+  const [projectType, setProjectType] = useState("civil");
+  const [notes, setNotes] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [methodology, setMethodology] = useState("");
+  const OUTPUT_STEP = 5;
+
+  const STEPS = [
+    { label: "Architectural", tag: "Step 1", color: BLUE },
+    { label: "Civil", tag: "Step 2", color: TEAL },
+    { label: "Structural", tag: "Step 3", color: PURPLE },
+    { label: "Programme", tag: "Step 4", color: GREEN },
+    { label: "Generate", tag: "Step 5", color: ACCENT },
+  ];
+
+  // Each step can proceed if condition met (drawings steps are optional but programme needs ≥1)
+  const canProceed = [
+    true,           // arch — optional
+    true,           // civil — optional
+    true,           // structural — optional
+    progFiles.length > 0, // programme — required
+    archFiles.length + civilFiles.length + structFiles.length > 0 && progFiles.length > 0,
+  ];
+
+  // ─── File helpers ──────────────────────────────────────────────────────────
+  const readAsBase64 = (file) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(",")[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+
+  const readAsText = (file) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    r.readAsText(file);
+  });
+
+  const buildBlocks = async (files, disciplineLabel) => {
+    const blocks = [];
+    for (const file of files) {
+      if (file.type && file.type.startsWith("image/")) {
+        const data = await readAsBase64(file);
+        blocks.push({ type: "image", source: { type: "base64", media_type: file.type, data } });
+        blocks.push({ type: "text", text: `[${disciplineLabel} drawing: "${file.name}"]` });
+      } else if (file.type === "application/pdf") {
+        const data = await readAsBase64(file);
+        blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data } });
+        blocks.push({ type: "text", text: `[${disciplineLabel} document: "${file.name}"]` });
+      } else {
+        try {
+          const txt = await readAsText(file);
+          blocks.push({ type: "text", text: `[${disciplineLabel} file: "${file.name}"]\n${txt.slice(0, 4000)}` });
+        } catch {
+          blocks.push({ type: "text", text: `[${disciplineLabel} file: "${file.name}" — binary, not readable as text]` });
+        }
+      }
+    }
+    return blocks;
+  };
+
+  // ─── Generate ──────────────────────────────────────────────────────────────
+  const [retryCount, setRetryCount] = useState(0);
+  const [retryIn, setRetryIn] = useState(0);
+
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  const callAPI = async (body, attempt = 0) => {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    // Concurrency / rate limit — retry with backoff
+    if (response.status === 429 || response.status === 529) {
+      const MAX_ATTEMPTS = 4;
+      if (attempt >= MAX_ATTEMPTS) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error("The API is currently busy with too many requests. Please wait a minute and try again.");
+      }
+      const delay = Math.pow(2, attempt + 1) * 3000; // 6s, 12s, 24s, 48s
+      setRetryCount(attempt + 1);
+      for (let remaining = Math.round(delay / 1000); remaining > 0; remaining--) {
+        setRetryIn(remaining);
+        await sleep(1000);
+      }
+      setRetryIn(0);
+      return callAPI(body, attempt + 1);
+    }
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      // Parse concurrency exceeded_limit error
+      if (err?.type === "exceeded_limit" || err?.error?.type === "exceeded_limit") {
+        if (attempt < 4) {
+          const delay = Math.pow(2, attempt + 1) * 3000;
+          setRetryCount(attempt + 1);
+          for (let remaining = Math.round(delay / 1000); remaining > 0; remaining--) {
+            setRetryIn(remaining);
+            await sleep(1000);
+          }
+          setRetryIn(0);
+          return callAPI(body, attempt + 1);
+        }
+        throw new Error("Concurrency limit reached. The API can only handle one request at a time in this environment. Please close other Claude tabs or wait a moment and try again.");
+      }
+      throw new Error(err?.error?.message || err?.message || `API error ${response.status}`);
+    }
+
+    setRetryCount(0);
+    setRetryIn(0);
+    return response;
+  };
+
+  const generate = async () => {
+    setLoading(true);
+    setError(null);
+    setMethodology("");
+    setRetryCount(0);
+    setRetryIn(0);
+    setStep(OUTPUT_STEP); // jump to output view immediately so spinner shows
+
+    try {
+      const contentBlocks = [];
+
+      // Architectural
+      if (archFiles.length > 0) {
+        contentBlocks.push({ type: "text", text: "## ARCHITECTURAL DRAWINGS" });
+        contentBlocks.push(...await buildBlocks(archFiles, "Architectural"));
+      }
+
+      // Civil
+      if (civilFiles.length > 0) {
+        contentBlocks.push({ type: "text", text: "## CIVIL DRAWINGS" });
+        contentBlocks.push(...await buildBlocks(civilFiles, "Civil"));
+      }
+
+      // Structural
+      if (structFiles.length > 0) {
+        contentBlocks.push({ type: "text", text: "## STRUCTURAL DRAWINGS" });
+        contentBlocks.push(...await buildBlocks(structFiles, "Structural"));
+      }
+
+      // Programme
+      contentBlocks.push({ type: "text", text: "## CONSTRUCTION PROGRAMME" });
+      contentBlocks.push(...await buildBlocks(progFiles, "Programme"));
+
+      // Instruction
+      contentBlocks.push({ type: "text", text: `
+Project: ${projectName || "Not specified"} | Type: ${projectType}
+${notes ? `Constraints/Notes: ${notes}` : ""}
+
+Write a concise Construction Methodology Statement. Be direct and specific — no filler, no restating the obvious. Each section should be tight: use short sentences, active voice, and bullet points where appropriate. Do not pad content or repeat information from other sections.
+
+# ${projectName || "Project"} — Construction Methodology Statement
+
+## 1. Executive Summary
+2–3 sentences only. State what is being built, the delivery approach, and the critical constraint or risk.
+
+## 2. Constraints & Assumptions
+Concise bullet list. Site, programme, and technical constraints only — no generic statements.
+
+## 3. Sequence of Works
+Numbered phases. For each phase write 2–4 formed sentences (not bullet points) covering: what work is carried out, indicative duration, and any critical interfaces or dependencies. Reference element types in general terms only — for example "primary steel members", "ground floor slab", "drainage network" — never specific sizes, drawing numbers, or dimensions.
+
+## 4. Temporary Works
+Bullet list of required temporary works only. Skip any that don't apply.
+
+## 5. Health, Safety & Environment
+Top 5 risks with a single control measure each. One line per risk.
+
+## 6. Quality & Inspection
+Key hold points and approval requirements only. 4–6 bullets.
+
+## 7. Milestones
+Simple list: milestone name — target date/phase. Drawn from the programme.
+
+Rules: markdown headings, bullets, numbered lists. Professional tender English. Specific to these drawings — do not invent or assume details not visible in the documents. Complete all sections without truncating.
+` });
+
+      const system = `You are a senior construction manager preparing a Construction Methodology Statement for a ${projectType} project. Write in concise, professional English for a tender submission. Be specific to the documents provided — do not pad with generic content. Favour short sentences, active voice, and bullet points. Each section should contain only what is necessary; omit boilerplate.`;
+
+      const response = await callAPI({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 8000,
+        system,
+        messages: [{ role: "user", content: contentBlocks }],
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error?.message || `API error ${response.status}`);
+      }
+
+      const data = await response.json();
+      const text = data.content.map(b => b.text || "").join("\n");
+      setMethodology(text);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ─── Step content ──────────────────────────────────────────────────────────
+  const stepContent = [
+    // 0 — Architectural
+    <div key="arch">
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 22 }}>
+        <div>
+          <label style={labelStyle}>Project Name</label>
+          <input value={projectName} onChange={e => setProjectName(e.target.value)} placeholder="e.g. Station Road Bridge" style={inputStyle}/>
+        </div>
+        <div>
+          <label style={labelStyle}>Project Type</label>
+          <select value={projectType} onChange={e => setProjectType(e.target.value)} style={inputStyle}>
+            <option value="civil">Civil Engineering</option>
+            <option value="structural">Structural / Building</option>
+            <option value="highways">Highways</option>
+            <option value="rail">Rail / Infrastructure</option>
+            <option value="marine">Marine / Port</option>
+            <option value="utilities">Utilities / MEP</option>
+            <option value="residential">Residential</option>
+            <option value="commercial">Commercial</option>
+          </select>
+        </div>
+      </div>
+      <DropZone
+        label="Upload Architectural Drawings"
+        accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.dwg,.dxf"
+        hint="Floor plans, elevations, sections, site layouts, finishes schedules — PDF or image"
+        files={archFiles}
+        onFiles={setArchFiles}
+        color={BLUE}
+      />
+    </div>,
+
+    // 1 — Civil
+    <div key="civil">
+      <DropZone
+        label="Upload Civil Drawings"
+        accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.dwg,.dxf"
+        hint="Site plans, earthworks, drainage, roads, service layouts — PDF or image"
+        files={civilFiles}
+        onFiles={setCivilFiles}
+        color={TEAL}
+      />
+    </div>,
+
+    // 2 — Structural
+    <div key="struct">
+      <DropZone
+        label="Upload Structural Drawings"
+        accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.dwg,.dxf"
+        hint="Foundations, frame, RC details, steel connections, load paths — PDF or image"
+        files={structFiles}
+        onFiles={setStructFiles}
+        color={PURPLE}
+      />
+    </div>,
+
+    // 3 — Programme
+    <div key="prog">
+      <DropZone
+        label="Upload Construction Programme"
+        accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.mpp,.csv,.txt"
+        hint="Gantt chart, baseline programme, works schedule — PDF, image, Excel or CSV"
+        files={progFiles}
+        onFiles={setProgFiles}
+        color={GREEN}
+      />
+      <div style={{ marginTop: 18 }}>
+        <label style={labelStyle}>Additional Notes (optional)</label>
+        <textarea
+          value={notes}
+          onChange={e => setNotes(e.target.value)}
+          placeholder="e.g. Weekend working restrictions, live services, key milestones, interfaces with other contractors…"
+          rows={4}
+          style={{ ...inputStyle, resize: "vertical", lineHeight: 1.6 }}
+        />
+      </div>
+    </div>,
+
+    // 4 — Generate
+    <div key="gen">
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 24 }}>
+        <SummaryCard label="Architectural Drawings" tag="Step 1" count={archFiles.length} files={archFiles} color={BLUE}/>
+        <SummaryCard label="Civil Drawings" tag="Step 2" count={civilFiles.length} files={civilFiles} color={TEAL}/>
+        <SummaryCard label="Structural Drawings" tag="Step 3" count={structFiles.length} files={structFiles} color={PURPLE}/>
+        <SummaryCard label="Construction Programme" tag="Step 4" count={progFiles.length} files={progFiles} color={GREEN}/>
+        {projectName && <InfoRow label="Project" value={projectName}/>}
+        <InfoRow label="Project Type" value={projectType}/>
+        {notes && <InfoRow label="Notes" value={notes.slice(0, 140) + (notes.length > 140 ? "…" : "")}/>}
+      </div>
+
+      {!canProceed[4] ? (
+        <div style={{ background: "rgba(245,166,35,0.08)", border: `1px solid rgba(245,166,35,0.3)`, borderRadius: 8, padding: 16 }}>
+          <p style={{ color: ACCENT, margin: 0, fontSize: 14 }}>
+            ⚠ Please upload at least one drawing (architectural, civil, or structural) and a programme before generating.
+          </p>
+        </div>
+      ) : (
+        <button
+          onClick={generate}
+          style={{
+            width: "100%",
+            background: `linear-gradient(135deg, ${ACCENT}, #E8940F)`,
+            border: "none", borderRadius: 10,
+            padding: "14px 24px",
+            color: DARK, fontWeight: 700, fontSize: 16,
+            cursor: "pointer",
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 10,
+            fontFamily: "inherit",
+          }}
+        >
+          ⚡ Generate Methodology Statement
+        </button>
+      )}
+    </div>,
+  ];
+
+  const stepMeta = [
+    { title: "Architectural Drawings", sub: "Upload floor plans, elevations, sections, and site layouts" },
+    { title: "Civil Drawings", sub: "Upload civil engineering drawings — drainage, roads, earthworks, services" },
+    { title: "Structural Drawings", sub: "Upload structural drawings — foundations, frames, connections, details" },
+    { title: "Construction Programme", sub: "Upload your Gantt chart or works schedule, and add any key constraints" },
+    { title: "Review & Generate", sub: "Confirm your uploads and generate the AI-powered methodology" },
+  ];
+
+  // ─── Render ────────────────────────────────────────────────────────────────
+  const outputStep = step === OUTPUT_STEP;
+
+  return (
+    <div style={{ minHeight: "100vh", background: DARK, fontFamily: "'DM Sans', 'Segoe UI', sans-serif", color: TEXT, paddingBottom: 60 }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        * { box-sizing: border-box; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: ${SURFACE}; }
+        ::-webkit-scrollbar-thumb { background: ${BORDER}; border-radius: 3px; }
+        input::placeholder, textarea::placeholder { color: ${MUTED}; opacity: 0.55; }
+        select option { background: ${SURFACE}; color: ${TEXT}; }
+        input:focus, textarea:focus, select:focus { border-color: ${ACCENT} !important; outline: none; }
+      `}</style>
+
+      {/* Header */}
+      <div style={{
+        background: SURFACE, borderBottom: `1px solid ${BORDER}`,
+        padding: "14px 24px", display: "flex", alignItems: "center", gap: 12,
+        position: "sticky", top: 0, zIndex: 10,
+      }}>
+        <HardHatIcon/>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: TEXT }}>Methodology Builder</h1>
+          <p style={{ margin: 0, fontSize: 11, color: MUTED }}>AI-powered construction methodology generation</p>
+        </div>
+        {outputStep && !loading && (
+          <button
+            onClick={() => { setStep(0); setMethodology(""); setError(null); }}
+            style={{
+              marginLeft: "auto", background: "none", border: `1px solid ${BORDER}`,
+              color: MUTED, borderRadius: 6, padding: "6px 14px",
+              cursor: "pointer", fontSize: 13, fontFamily: "inherit"
+            }}
+          >← New Project</button>
+        )}
+      </div>
+
+      <div style={{ maxWidth: 860, margin: "0 auto", padding: "32px 24px" }}>
+        {!outputStep ? (
+          <>
+            <StepBar steps={STEPS} current={step} onJump={setStep}/>
+
+            <div style={{
+              background: SURFACE, border: `1px solid ${BORDER}`,
+              borderRadius: 12, padding: 30,
+              animation: "fadeIn 0.3s ease",
+              borderTop: `3px solid ${STEPS[step].color}`,
+            }}>
+              {/* Discipline badge */}
+              <div style={{
+                display: "inline-flex", alignItems: "center", gap: 6,
+                background: `${STEPS[step].color}18`, border: `1px solid ${STEPS[step].color}44`,
+                borderRadius: 20, padding: "3px 12px", marginBottom: 14,
+              }}>
+                <div style={{ width: 6, height: 6, borderRadius: "50%", background: STEPS[step].color }}/>
+                <span style={{ color: STEPS[step].color, fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.07em" }}>{STEPS[step].tag} · {STEPS[step].label}</span>
+              </div>
+
+              <h2 style={{ margin: "0 0 5px", fontSize: 20, fontWeight: 700 }}>{stepMeta[step].title}</h2>
+              <p style={{ margin: "0 0 24px", color: MUTED, fontSize: 13 }}>{stepMeta[step].sub}</p>
+
+              {stepContent[step]}
+            </div>
+
+            {/* Navigation */}
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18 }}>
+              <button
+                onClick={() => setStep(s => s - 1)}
+                disabled={step === 0}
+                style={{
+                  background: "none", border: `1px solid ${step === 0 ? SURFACE : BORDER}`,
+                  color: step === 0 ? BORDER : MUTED, borderRadius: 8,
+                  padding: "10px 20px", cursor: step === 0 ? "not-allowed" : "pointer",
+                  fontSize: 14, fontFamily: "inherit"
+                }}
+              >← Back</button>
+
+              {step < STEPS.length - 1 && (
+                <button
+                  onClick={() => setStep(s => s + 1)}
+                  disabled={!canProceed[step]}
+                  style={{
+                    background: canProceed[step] ? STEPS[step].color : "rgba(255,255,255,0.06)",
+                    border: "none", borderRadius: 8,
+                    color: canProceed[step] ? (step === 4 ? DARK : DARK) : MUTED,
+                    padding: "10px 24px",
+                    cursor: canProceed[step] ? "pointer" : "not-allowed",
+                    fontSize: 14, fontWeight: 700, fontFamily: "inherit", transition: "all 0.2s"
+                  }}
+                >
+                  {step === STEPS.length - 2 ? "Review →" : "Next →"}
+                </button>
+              )}
+            </div>
+
+            {/* Skip hint for optional drawing steps */}
+            {step < 3 && (
+              <p style={{ textAlign: "center", color: MUTED, fontSize: 12, marginTop: 10 }}>
+                This discipline is optional — you can skip if no drawings are available.
+              </p>
+            )}
+          </>
+        ) : (
+          <div style={{ animation: "fadeIn 0.4s ease" }}>
+            <div style={{ marginBottom: 26 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 5 }}>
+                <div style={{ width: 8, height: 8, borderRadius: "50%", background: methodology ? GREEN : error ? "#FF6B6B" : ACCENT, flexShrink: 0 }}/>
+                <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
+                  {loading ? "Generating Methodology…" : methodology ? "Construction Methodology Statement" : "Generation Failed"}
+                </h2>
+              </div>
+              {projectName && <p style={{ margin: "0 0 0 20px", color: MUTED, fontSize: 13 }}>{projectName} · {projectType}</p>}
+            </div>
+
+            <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 12, padding: 26 }}>
+              <MethodologyOutput content={methodology} loading={loading} error={error} retryCount={retryCount} retryIn={retryIn}/>
+            </div>
+
+            {!loading && methodology && (
+              <div style={{ marginTop: 18, display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <button
+                  onClick={() => { setStep(4); setMethodology(""); setError(null); }}
+                  style={{
+                    background: "none", border: `1px solid ${BORDER}`, color: MUTED,
+                    borderRadius: 8, padding: "10px 18px", cursor: "pointer",
+                    fontSize: 13, fontFamily: "inherit"
+                  }}
+                >↩ Regenerate</button>
+                <button
+                  onClick={() => {
+                    const blob = new Blob([methodology], { type: "text/plain" });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `${(projectName || "methodology").replace(/\s+/g, "-").toLowerCase()}-construction-methodology.txt`;
+                    a.click();
+                  }}
+                  style={{
+                    background: "rgba(63,185,80,0.12)", border: `1px solid ${GREEN}`,
+                    color: GREEN, borderRadius: 8, padding: "10px 18px",
+                    cursor: "pointer", fontSize: 13, fontWeight: 600, fontFamily: "inherit"
+                  }}
+                >⬇ Download .txt</button>
+                <button
+                  onClick={() => exportDocx(methodology, projectName)}
+                  style={{
+                    background: "rgba(88,166,255,0.12)", border: `1px solid ${BLUE}`,
+                    color: BLUE, borderRadius: 8, padding: "10px 18px",
+                    cursor: "pointer", fontSize: 13, fontWeight: 600, fontFamily: "inherit"
+                  }}
+                >⬇ Download .docx</button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
